@@ -69,10 +69,10 @@ The Colab notebook is configured for:
 
 - **Model:** pretrained YOLOv8s
 - **Runtime:** Google Colab GPU (T4 recommended)
-- **Epochs:** 30
+- **Epochs:** up to 50, with early stopping after 15 epochs without validation improvement
 - **Image size:** 640
 - **Batch size:** automatic GPU selection (`batch=-1`)
-- **Early-stopping patience:** 30
+- **Early-stopping patience:** 15
 - **Augmentation:** moderate color and geometric augmentation
 
 The previously recorded 30-epoch T4 run took about **26.8 minutes**. Its best
@@ -86,10 +86,11 @@ training-time validation checkpoint was epoch 29:
 | mAP50-95  |     0.4292 |
 
 These metrics are from the earlier 4,341-image dataset, before Vape v2 was
-merged. Retrain on the expanded dataset before reporting new performance; no
-accuracy improvement is claimed until that evaluation is run. More epochs or a
-larger model do not guarantee better performance; inspect class-specific test
-results after retraining.
+merged. Its mAP50-95 was still rising at epoch 30, so the notebook now permits
+up to 50 epochs and stops early if validation plateaus. This is a training
+schedule adjustment, not a measured accuracy improvement. Retrain on the
+expanded dataset and inspect class-specific held-out test results before
+reporting new performance.
 
 ## Run the Colab Workflow
 
