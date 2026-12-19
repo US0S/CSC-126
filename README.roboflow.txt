@@ -47,4 +47,5 @@ Add your images/videos to `new_images` (subfolders are supported), then run:
 
 The script uses the trained weights under `combined_smoke_vape/runs/` by default.
 Annotated predictions are saved under `combined_smoke_vape/inference/predictions/`.
+Its default confidence threshold is 0.40, based on the saved validation F1 curve.
 

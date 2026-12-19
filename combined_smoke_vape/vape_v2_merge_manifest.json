@@ -1,0 +1,38 @@
+{
+  "source_archive": "Vape.v2i.yolo26.zip",
+  "source_archive_sha256": "217016fce90880f74c324168966c04e7eaf52e2271966f3f9d78560d2d0808e2",
+  "source_dataset": "https://universe.roboflow.com/dj3/vape-xkhqs/dataset/2",
+  "license": "CC BY 4.0 (per ZIP data.yaml)",
+  "class_mapping": {
+    "source_class_0": "Vape (combined class 1)"
+  },
+  "polygon_conversion": "polygon vertices converted to their enclosing YOLO xywh box",
+  "duplicate_images_skipped": 1221,
+  "new_images_added": 4071,
+  "existing_labels_recovered": 2,
+  "existing_vape_pairs_reassigned": 184,
+  "converted_polygon_rows": 1582,
+  "source_groups_assigned_by_priority": "train, then valid, then test",
+  "split_group_counts": {
+    "train": 1849,
+    "valid": 669,
+    "test": 204
+  },
+  "final_splits": {
+    "train": {
+      "images": 6705,
+      "Smoke": 1543,
+      "Vape": 7121
+    },
+    "valid": {
+      "images": 989,
+      "Smoke": 417,
+      "Vape": 971
+    },
+    "test": {
+      "images": 718,
+      "Smoke": 527,
+      "Vape": 544
+    }
+  }
+}

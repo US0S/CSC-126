@@ -58,7 +58,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch", default="auto", help="Batch size integer or 'auto'")
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--source", help="Optional image, video, folder, or webcam index for inference")
-    parser.add_argument("--conf", type=float, default=0.25, help="Inference confidence threshold")
+    parser.add_argument(
+        "--conf",
+        type=float,
+        default=0.40,
+        help="Inference confidence threshold (0.40 selected from the validation F1 curve)",
+    )
     return parser.parse_args()
 
 

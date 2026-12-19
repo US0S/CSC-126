@@ -15,3 +15,5 @@ No labels are needed. This folder is for inference only, not for training.
 The first command installs the required packages in the project's `.venv`.
 The second runs inference. Annotated results are saved in
 `combined_smoke_vape/inference/predictions/`.
+The default confidence threshold is 0.40; use `--conf 0.25` to show more
+low-confidence detections, or raise it to filter more aggressively.
