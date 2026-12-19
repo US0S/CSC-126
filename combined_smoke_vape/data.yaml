@@ -1,0 +1,8 @@
+path: C:\Users\newri\Desktop\CSC-126\final\combined_smoke_vape
+train: train/images
+val: valid/images
+test: test/images
+nc: 2
+names:
+- Smoke
+- Vape

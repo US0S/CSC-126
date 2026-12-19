@@ -1,0 +1,13 @@
+train: ../train/images
+val: ../valid/images
+test: ../test/images
+
+nc: 1
+names: ['smoke']
+
+roboflow:
+  workspace: robby-mahendra-ugijg
+  project: smoking-detection-nlmah
+  version: 18
+  license: CC BY 4.0
+  url: https://universe.roboflow.com/robby-mahendra-ugijg/smoking-detection-nlmah/dataset/18
