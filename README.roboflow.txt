@@ -26,4 +26,25 @@ The following pre-processing was applied to each image:
 
 No image augmentation techniques were applied.
 
+## Test new images or videos
+
+Put images or videos you want to test in the `new_images` folder beside this file.
+This folder is for inference only; do not put these files inside the training dataset.
+You do not need label files for inference.
+
+From this project folder, install the required packages into the project's virtual
+environment:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install pyyaml opencv-python ultralytics
+```
+
+Add your images/videos to `new_images` (subfolders are supported), then run:
+
+```powershell
+.\.venv\Scripts\python.exe combined_smoke_vape_yolov8.py --action infer --source new_images
+```
+
+The script uses the trained weights under `combined_smoke_vape/runs/` by default.
+Annotated predictions are saved under `combined_smoke_vape/inference/predictions/`.
 

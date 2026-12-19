@@ -1,13 +1,12 @@
 """
-Combine the smoking-detection and vape Roboflow exports, train one YOLOv8 model,
-evaluate it, and optionally run inference on images or video.
+Train the combined Smoke/Vape YOLOv8 dataset, evaluate it, and optionally run
+inference on images or video.
 
 Install dependencies:
     python -m pip install pyyaml ultralytics opencv-python
 
 Example (run from this file's directory):
-    python combined_smoke_vape_yolov8.py --action all
-    python combined_smoke_vape_yolov8.py --action all --source "new_images/"
+    python combined_smoke_vape_yolov8.py
     python combined_smoke_vape_yolov8.py --action infer --source "clip.mp4"
 """
 
@@ -34,6 +33,10 @@ except ImportError as exc:
 
 CLASS_NAMES = ["Smoke", "Vape"]
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+INFERENCE_EXTENSIONS = IMAGE_EXTENSIONS | {
+    ".heic", ".heif", ".mpo", ".avif", ".dng", ".jp2",
+    ".webm", ".mov", ".avi", ".m4v", ".mpg", ".mkv", ".mp4", ".wmv", ".ts", ".asf", ".gif",
+}
 RANDOM_SEED = 42
 
 
@@ -43,12 +46,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--action",
-        choices=("all", "prepare", "train", "evaluate", "infer"),
-        default="all",
-        help="all prepares, trains, evaluates, and optionally infers",
+        choices=("train", "evaluate", "infer"),
+        default="train",
+        help="train and evaluate, evaluate existing weights, or run inference",
     )
-    parser.add_argument("--smoke-root", type=Path, default=project_root)
-    parser.add_argument("--vape-root", type=Path, default=project_root / "vape")
+    parser.add_argument("--dataset-dir", type=Path, default=project_root / "combined_smoke_vape")
     parser.add_argument("--output-dir", type=Path, default=project_root / "combined_smoke_vape")
     parser.add_argument("--model", default="yolov8n.pt", help="YOLOv8 model/weights; default is nano")
     parser.add_argument("--weights", type=Path, help="Weights for evaluate/infer; defaults to this run's best.pt")
@@ -333,6 +335,50 @@ def summarize_dataset(output_root: Path) -> dict[str, dict[str, int]]:
     return summary
 
 
+def load_combined_dataset(dataset_root: Path, output_root: Path) -> tuple[Path, dict[str, dict[str, int]]]:
+    """Validate the checked-in combined dataset and write a portable runtime YAML."""
+    source_yaml = dataset_root / "data.yaml"
+    if not source_yaml.is_file():
+        raise FileNotFoundError(f"Combined dataset metadata not found: {source_yaml}")
+    with source_yaml.open("r", encoding="utf-8") as file:
+        config = yaml.safe_load(file)
+    if not isinstance(config, dict):
+        raise ValueError(f"{source_yaml}: expected a YAML mapping.")
+    names = names_from_yaml(config, source_yaml)
+    if names != CLASS_NAMES:
+        raise ValueError(f"{source_yaml}: expected classes {CLASS_NAMES!r}, found {names!r}.")
+
+    for split in ("train", "valid", "test"):
+        image_dir = dataset_root / split / "images"
+        label_dir = dataset_root / split / "labels"
+        if not image_dir.is_dir() or not label_dir.is_dir():
+            raise FileNotFoundError(f"Missing {split}/images or {split}/labels under {dataset_root}.")
+        images = [path for path in image_dir.iterdir() if path.is_file() and path.suffix.casefold() in IMAGE_EXTENSIONS]
+        if not images:
+            raise ValueError(f"No images found in {image_dir}.")
+        missing_labels = [path.name for path in images if not (label_dir / f"{path.stem}.txt").is_file()]
+        if missing_labels:
+            raise FileNotFoundError(
+                f"{split} images are missing matching labels, for example: {missing_labels[:5]}"
+            )
+        print(f"{split}: {len(images)} images with matching labels")
+
+    runtime_config = {
+        "path": str(dataset_root.resolve()),
+        "train": "train/images",
+        "val": "valid/images",
+        "test": "test/images",
+        "nc": len(CLASS_NAMES),
+        "names": CLASS_NAMES,
+    }
+    output_root.mkdir(parents=True, exist_ok=True)
+    runtime_yaml = output_root / "data.runtime.yaml"
+    with runtime_yaml.open("w", encoding="utf-8") as file:
+        yaml.safe_dump(runtime_config, file, sort_keys=False)
+    print(f"Runtime YOLO data file: {runtime_yaml}")
+    return runtime_yaml, summarize_dataset(dataset_root)
+
+
 def save_sample_visualizations(output_root: Path, limit: int = 6) -> None:
     """Render a few labeled training images for a quick annotation sanity check."""
     image_dir = output_root / "train" / "images"
@@ -538,7 +584,7 @@ def report_metrics(results, split: str) -> None:
         print(f"Evaluation plots and outputs: {results.save_dir}")
 
 
-def evaluate_model(weights: Path, data_yaml: Path, output_root: Path) -> None:
+def evaluate_model(weights: Path, data_yaml: Path, dataset_root: Path, output_root: Path) -> None:
     """Evaluate on validation and, when available, the held-out test split."""
     try:
         from ultralytics import YOLO
@@ -559,7 +605,7 @@ def evaluate_model(weights: Path, data_yaml: Path, output_root: Path) -> None:
     )
     report_metrics(validation, "validation")
 
-    test_images = list((output_root / "test" / "images").glob("*"))
+    test_images = list((dataset_root / "test" / "images").glob("*"))
     test_images = [path for path in test_images if path.suffix.casefold() in IMAGE_EXTENSIONS]
     if not test_images:
         warnings.warn("No merged test images; skipping held-out test evaluation.")
@@ -576,6 +622,25 @@ def evaluate_model(weights: Path, data_yaml: Path, output_root: Path) -> None:
     report_metrics(test, "test")
 
 
+def resolve_inference_source(source: str) -> str | list[str]:
+    """Expand a folder recursively because Ultralytics does not recurse into nested folders."""
+    source_path = Path(source).expanduser()
+    if not source_path.is_dir():
+        return source
+
+    files = sorted(
+        (
+            path for path in source_path.rglob("*")
+            if path.is_file() and path.suffix.casefold() in INFERENCE_EXTENSIONS
+        ),
+        key=lambda path: str(path).casefold(),
+    )
+    if not files:
+        raise ValueError(f"No supported images or videos found under {source_path}.")
+    print(f"Found {len(files)} supported image/video file(s) recursively under {source_path}.")
+    return [str(path) for path in files]
+
+
 def run_inference(weights: Path, source: str, output_root: Path, confidence: float) -> None:
     """Predict on still images/video and print each detected class and confidence."""
     try:
@@ -586,8 +651,9 @@ def run_inference(weights: Path, source: str, output_root: Path, confidence: flo
             "python -m pip install ultralytics"
         ) from exc
     model = YOLO(str(weights))
+    inference_source = resolve_inference_source(source)
     results = model.predict(
-        source=source,
+        source=inference_source,
         conf=confidence,
         save=True,
         save_txt=True,
@@ -625,20 +691,14 @@ def run_inference(weights: Path, source: str, output_root: Path, confidence: flo
 def main() -> None:
     args = parse_args()
     random.seed(RANDOM_SEED)
+    dataset_root = args.dataset_dir.resolve()
     output_root = args.output_dir.resolve()
-    data_yaml = output_root / "data.yaml"
+    data_yaml, _ = load_combined_dataset(dataset_root, output_root)
     weights = args.weights.resolve() if args.weights else None
 
-    if args.action in ("all", "prepare"):
-        data_yaml, _ = prepare_dataset(args)
-    elif not data_yaml.is_file():
-        raise FileNotFoundError(
-            f"Unified data.yaml not found at {data_yaml}. Run with --action prepare first."
-        )
-
-    if args.action in ("all", "train"):
+    if args.action == "train":
         weights = train_model(args, data_yaml)
-        evaluate_model(weights, data_yaml, output_root)
+        evaluate_model(weights, data_yaml, dataset_root, output_root)
         if args.source:
             run_inference(weights, args.source, output_root, args.conf)
     elif args.action == "evaluate":
@@ -646,7 +706,7 @@ def main() -> None:
             weights = output_root / "runs" / "yolov8n_smoke_vape" / "weights" / "best.pt"
         if not weights.is_file():
             raise FileNotFoundError(f"Model weights not found: {weights}")
-        evaluate_model(weights, data_yaml, output_root)
+        evaluate_model(weights, data_yaml, dataset_root, output_root)
     elif args.action == "infer":
         if not args.source:
             raise ValueError("--source is required with --action infer.")
